@@ -319,7 +319,7 @@ function hosts(){ return everyone().filter(e => validG(e.pr.g)).sort((a,b) => (a
 function gameById(id){ return hosts().find(e => e.pr.g.id === id) || null; }
 function myGame(){ if (Net.local.g) return { self:true, key:myKey(), pr:Net.local }; return Net.local.j ? gameById(Net.local.j) : null; }
 function nameOf(e){ return cleanName(e.pr.n) || 'Mystery tooth'; }
-function joined(g){ const seen = new Set(), out = []; for (const e of everyone()) { if (e.pr.j !== g.id || seen.has(e.key)) continue; seen.add(e.key); out.push(e); } return out; }
+function joined(g){ const seen = new Set(), out = []; for (const e of everyone()) { if (e.pr.j !== g.id || seen.has(e.key) || (g.ban && g.ban.includes(e.key))) continue; seen.add(e.key); out.push(e); } return out; }
 
 /* ---------- sounds (short blips only) ---------- */
 function blip(freq, dur, type, when){ if (!soundOn) return; try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume().catch(() => {}); const t = actx.currentTime + (when||0); const o = actx.createOscillator(), g = actx.createGain(); o.type = type || 'square'; o.frequency.value = freq; g.gain.setValueAtTime(.07, t); g.gain.exponentialRampToValueAtTime(.001, t + dur); o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t + dur); } catch {} }
@@ -360,18 +360,19 @@ function tryRestore(){
 function pool(g){ return QS.filter(q => g.cs.includes(q.case) && (g.im || !q.image)); }
 function createGame(priv){
   Net.priv = !!priv;
-  const g = { v:PROTO, id:Math.random().toString(36).slice(2,7), t0:Date.now(), m:1, ph:'lobby', r:0, q:null, dur:30, lv:5, cs:CASES.slice(), im:1, bots:priv ? 3 : 0, sk:1, rv:REVEAL_S, hd:0, P:[], pr:[], rs:[], bl:[], sq:0 };
+  const g = { v:PROTO, id:Math.random().toString(36).slice(2,7), t0:Date.now(), m:1, ph:'lobby', r:0, q:null, dur:30, lv:5, cs:CASES.slice(), im:1, bots:priv ? 3 : 0, sk:1, rv:REVEAL_S, hd:0, hp:1, ban:[], P:[], pr:[], rs:[], bl:[], sq:0 };
+  H.used = new Set();
   netSet({ g, j:g.id, a:null }); saveHost();
 }
 function startGame(){
   const g = Net.local.g; if (!g || g.ph !== 'lobby') return;
-  const humans = joined(g).slice(0, MAXP);
+  const humans = joined(g).filter(e => g.hp !== 0 || !e.self).slice(0, MAXP);
   const P = humans.map(e => ({ k:e.key, n:nameOf(e), c:int(e.pr.c,0,7,0), l:g.lv, b:0, o:0, w:0, ok:0, tt:0, rp:0 }));
   const taken = new Set(P.map(p => p.n.toLowerCase())); const names = shuffle(BOTS.filter(n => !taken.has(n.toLowerCase())));
   for (let i = 0; i < g.bots && P.length < MAXP; i++) P.push({ k:'bot'+i, n:names[i % names.length], c:rnd(8), l:g.lv, b:1, o:0, w:0, ok:0, tt:0, rp:0 });
   if (P.length < 2 || !pool(g).length) return;
   const seen = {}; P.forEach(p => { const b = p.n.toLowerCase(); if (seen[b]) { seen[b]++; p.n = p.n.slice(0, 13) + ' ' + seen[b]; } else seen[b] = 1; });
-  H.used = new Set(); H.byes = {}; H.last = '';
+  H.byes = {}; H.last = '';
   nextRound(P);
 }
 function nextRound(Pnew){
@@ -402,17 +403,26 @@ function resolve(g0, ans){
   const q = QBY[g0.q]; const dur = g0.dur * 1000;
   hostSet(g => { const rs = g.P.map(() => null);
     const get = i => ans[i] || { c:-1, t:dur };
-    g.pr.forEach(p => { const [i, j] = p; const ai = get(i); rs[i] = [ai.c, ai.t]; const ci = ai.c === q.answer; const Pi = g.P[i]; Pi.rp++; if (ci) { Pi.ok++; Pi.tt += ai.t; }
+    const note = (P, a, c) => { if (c) { P.bt = P.bt ? Math.min(P.bt, a.t) : a.t; P.sk = (P.sk || 0) + 1; P.ms = Math.max(P.ms || 0, P.sk); } else P.sk = 0; if (!P.b) P.af = a.c < 0 ? (P.af || 0) + 1 : 0; };
+    g.pr.forEach(p => { const [i, j] = p; const ai = get(i); rs[i] = [ai.c, ai.t]; const ci = ai.c === q.answer; const Pi = g.P[i]; Pi.rp++; if (ci) { Pi.ok++; Pi.tt += ai.t; } note(Pi, ai, ci);
       if (j < 0) { p[2] = -2; return; }
-      const aj = get(j); rs[j] = [aj.c, aj.t]; const cj = aj.c === q.answer; const Pj = g.P[j]; Pj.rp++; if (cj) { Pj.ok++; Pj.tt += aj.t; }
+      const aj = get(j); rs[j] = [aj.c, aj.t]; const cj = aj.c === q.answer; const Pj = g.P[j]; Pj.rp++; if (cj) { Pj.ok++; Pj.tt += aj.t; } note(Pj, aj, cj);
       let w = -3; if (ci && cj) w = ai.t === aj.t ? -1 : (ai.t < aj.t ? i : j); else if (ci) w = i; else if (cj) w = j;
       p[2] = w; const hit = L => { L.l--; if (L.l <= 0) { L.l = 0; L.o = g.r; } };
       if (w === -3 && g.fin) { p[2] = -4; return; }                                // final 1v1, both wrong: nobody loses a tooth, go again
       if (w >= 0) { g.P[w].w++; hit(g.P[w === i ? j : i]); } else if (w === -3) { hit(Pi); hit(Pj); } });
     // a round can never knock out everyone who is left: those pairs keep their last tooth and go again
     if (!g.P.some(p => p.l > 0)) g.pr.forEach(p => { if (p[2] !== -3) return; [p[0], p[1]].forEach(i => { g.P[i].l = 1; g.P[i].o = 0; }); p[2] = -4; });
+    // a living player who gives no answer two rounds running is dropped, unless that would leave nobody; spectators are never touched
+    const afk = g.P.filter(p => p.l > 0 && !p.b && (p.af || 0) >= 2);
+    if (afk.length && g.P.some(p => p.l > 0 && !afk.includes(p))) afk.forEach(p => { p.l = 0; p.o = g.r; p.x = 1; });
     g.rs = rs; g.ph = 'rev'; g.bl = []; });
   H.t0 = performance.now();
+}
+function kick(key){ const g = Net.local.g; if (!g || !key || key === myKey()) return;
+  hostSet(x => { x.ban = (x.ban || []).filter(k => k !== key).concat([key]).slice(-40); const i = x.P.findIndex(p => p.k === key);
+    if (i >= 0 && x.P[i].l > 0) { x.P[i].l = 0; x.P[i].o = x.r; x.P[i].x = 2;
+      if (x.ph === 'q') { const pr = x.pr.find(p => p[0] === i || p[1] === i); if (pr) { if (pr[1] < 0) x.pr = x.pr.filter(p => p !== pr); else { pr[0] = pr[0] === i ? pr[1] : pr[0]; pr[1] = -1; } } } } });
 }
 function hostTick(){
   const g = Net.local.g; if (!g || !QS.length) return; const now = performance.now();
@@ -434,7 +444,7 @@ function track(g){
     else if (me && me.l > 0 && pair) { if (oi >= 0) splash('round', 'ROUND ' + g.r, 'You vs ' + g.P[oi].n, 950); else splash('round', 'BYE ROUND', 'No rival. No tooth at risk.', 950); } }
   if (g.ph === 'rev') { C.revAt = performance.now(); window.scrollTo({ top:0 }); if (C.sawQ === rk) { const r = mi >= 0 && g.rs[mi] ? g.rs[mi] : null; const c = r ? r[0] : (C.ans ? C.ans.c : -1); C.hist.push({ q:g.q, c }); const q = QBY[g.q];
       if (me && pair) { const on = oi >= 0 ? g.P[oi].n : '';
-        if (me.l <= 0 && me.o === g.r) { splash('out', "YOU'RE OUT", 'Knocked out in round ' + g.r + '. You can keep watching.', 1900); buzz([120, 60, 240]); rumble(); sfx.out(); }
+        if (me.l <= 0 && me.o === g.r) { splash('out', "YOU'RE OUT", me.x === 1 ? 'Dropped for missing two rounds in a row.' : me.x === 2 ? 'The host removed you.' : 'Knocked out in round ' + g.r + '. You can keep watching.', 1900); buzz([120, 60, 240]); rumble(); sfx.out(); }
         else if (oi < 0) { splash('meh', 'SAFE', 'Bye round. No tooth lost.', 1000); sfx.meh(); }
         else if (pair[2] === mi) { splash('win', 'YOU WIN', on + ' loses a tooth', 1300); buzz(40); sfx.win(); }
         else if (pair[2] === oi) { splash('lose', '−1 TOOTH', on + ' wins the duel', 1300); buzz(200); rumble(); sfx.lose(); }
@@ -464,7 +474,8 @@ function vHome(){
   else { let main = '';
     if (!connected && !act) main = `<span class="pill">📡 Connecting</span><span class="muted small">${C.offSince && performance.now() - C.offSince > 9000 ? 'Still cannot reach the game server. Some wifi blocks it: try mobile data or another network.' : 'Finding the game server…'}</span>`;
     else if (act) { const g = act.pr.g, hn = esc(nameOf(act));
-      if (g.ph === 'lobby') main = `<button class="btn go big" type="button" data-act="join">Join ${hn}'s lobby</button><span class="muted small">${joined(g).length + g.bots} in so far. Get in before it starts.</span>`;
+      if (g.ban && g.ban.includes(mk)) main = `<span class="pill">🚫 Removed</span><span class="muted small">The host removed you from this game.</span>`;
+      else if (g.ph === 'lobby') main = `<button class="btn go big" type="button" data-act="join">Join ${hn}'s lobby</button><span class="muted small">${joined(g).length + g.bots} in so far. Get in before it starts.</span>`;
       else if (g.P.some(p => p.k === mk)) main = `<button class="btn go big" type="button" data-act="join">Jump back in</button><span class="muted small">Round ${g.r} is on and you're still in it.</span>`;
       else main = `<span class="pill">🚪 Doors shut</span><span class="muted small">${hn}'s game is on round ${g.r}. Nobody gets in mid-game. You're in for the next one.</span>`; }
     else if (live && isOwner) main = `<button class="btn go big" type="button" data-act="create">Open the lobby</button><button class="btn sm" type="button" data-act="copy">Copy invite link</button><span class="muted small">You are the host on this device. Only you can open the lobby and start the game.</span>`;
@@ -488,13 +499,13 @@ function vHome(){
   <section class="rules">
     <div><b>Same question</b><span>Everyone gets it at once. You are paired against one rival each round.</span></div>
     <div><b>Speed kills</b><span>Both right? The slower one loses a tooth. Both wrong? You both lose one. In the final 1v1, both wrong means go again.</span></div>
-    <div><b>Last tooth standing</b><span>Everyone starts with 5 teeth. Run out and you are benched, but you can keep watching and answering.</span></div>
+    <div><b>Last tooth standing</b><span>Everyone starts with 5 teeth. Run out and you are benched, but you can keep watching and answering. Miss two rounds in a row while you are alive and you are dropped.</span></div>
   </section>`;
 }
 function vLobby(h){
-  const g = h.pr.g, host = h.self, ps = joined(g), n = ps.length + g.bots, pot = pool(g).length;
+  const g = h.pr.g, host = h.self, ps = joined(g), n = ps.length + g.bots - (g.hp === 0 ? 1 : 0), pot = pool(g).length;
   const seg = (key, vals, cur, lab) => `<div class="seg">${vals.map(v => `<button class="chip" type="button" data-set="${key}" data-v="${v}" aria-pressed="${v === cur}" ${host ? '' : 'disabled'}>${esc(lab ? lab(v) : v)}</button>`).join('')}</div>`;
-  const plist = ps.map(e => `<div class="pl ${e.self ? 'me' : ''}">${tooth(e.pr.c, nameOf(e))}<span class="nm">${esc(nameOf(e))}<span class="sub">${e.key === h.key ? 'Host' : 'Ready'}${e.self ? ' · you' : ''}</span></span></div>`).join('')
+  const plist = ps.map(e => `<div class="pl ${e.self ? 'me' : ''}">${tooth(e.pr.c, nameOf(e))}<span class="nm">${esc(nameOf(e))}<span class="sub">${e.key === h.key ? (g.hp === 0 ? 'Host · not playing' : 'Host') : 'Ready'}${e.self ? ' · you' : ''}</span></span>${host && !e.self ? `<button class="btn sm" type="button" data-kick="${esc(e.key)}" aria-label="Remove ${esc(nameOf(e))}" style="margin-left:auto;min-height:30px;padding:2px 9px">✕</button>` : ''}</div>`).join('')
     + Array.from({length:g.bots}, (_, i) => `<div class="pl">${tooth((i * 3 + 4) % 8, 'B')}<span class="nm">Bot ${i + 1}<span class="sub">${SKILL[g.sk].n}</span></span></div>`).join('');
   return `<section class="sticker">
     <div class="sechead"><h2>${Net.priv ? 'Practice room' : 'The waiting room'}</h2><span class="pill num">${n} / ${MAXP}</span></div>
@@ -509,6 +520,8 @@ function vLobby(h){
       <span>Cases</span><div class="seg">${CASES.map(c => `<button class="chip" type="button" data-case="${c}" aria-pressed="${g.cs.includes(c)}" ${host ? '' : 'disabled'}>${c}</button>`).join('')}</div>
       <span>Bots</span>${seg('bots',[0,1,2,3,5,7],g.bots)}
       <span>Bot brains</span>${seg('sk',[0,1,2],g.sk,v => SKILL[v].n)}
+      <span>Answer screen (seconds)</span>${seg('rv',[5,8,12,20],g.rv)}
+      ${Net.priv ? '' : `<span>Host</span>${seg('hp',[1,0],g.hp === 0 ? 0 : 1,v => v ? 'Playing' : 'Just hosting')}`}
     </div>
   </section>
   <div class="actions">${host && !Net.priv ? '<button class="btn sm sun" type="button" data-act="copy">Copy invite link</button>' : ''}${host ? `<button class="btn go big" type="button" data-act="start" ${n < 2 || !pot ? 'disabled' : ''}>Start the mayhem</button>${n < 2 ? '<span class="muted small">You need a rival. Add a bot or wait for someone to join.</span>' : !pot ? '<span class="muted small">Pick at least one case.</span>' : ''}` : ''}<button class="btn" type="button" data-act="leave">${host ? 'Close the lobby' : 'Leave'}</button></div>`;
@@ -516,9 +529,20 @@ function vLobby(h){
 function locked(g, i){ const o = g.P[i]; return o.b ? g.bl.includes(i) : everyone().some(e => e.key === o.k && e.pr.a && e.pr.a.g === g.id && e.pr.a.m === g.m && e.pr.a.r === g.r); }
 function statusStrip(g, mi){
   const me = mi >= 0 ? g.P[mi] : null;
+  if (!me && Net.local.g && Net.local.g.id === g.id) return `<section class="status spec"><b class="badge">HOSTING</b><span>You're running this game, not playing. Tap answers if you fancy; they don't count.</span></section>`;
   if (!me) return `<section class="status spec"><b class="badge">SPECTATING</b><span>You're watching this game. Tap answers for practice; they don't count.</span></section>`;
-  if (me.l <= 0) return `<section class="status dead"><b class="badge">YOU'RE OUT</b><span>Lost your last tooth in round ${me.o}. You're spectating now. Answer along for practice; it doesn't count.</span></section>`;
+  if (me.l <= 0) return `<section class="status dead"><b class="badge">YOU'RE OUT</b><span>${me.x === 1 ? 'Dropped in round ' + me.o + ' for missing two rounds in a row.' : me.x === 2 ? 'The host removed you from the game.' : 'Lost your last tooth in round ' + me.o + '.'} You're spectating now. Answer along for practice; it doesn't count.</span></section>`;
   return `<section class="status alive"><b class="badge">ALIVE</b>${lives(me.l, g.lv, lostNow(g, mi))}<span class="num">${me.l} of ${g.lv} teeth left</span></section>`;
+}
+function ordn(n){ return n + (n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th'); }
+function hostPanel(g){
+  const rows = g.P.map(p => p.l > 0 && !p.b && p.k !== myKey() ? `<li><span class="w">${esc(p.n)}</span>${lives(p.l, g.lv)}<button class="btn sm" type="button" data-kick="${esc(p.k)}" style="margin-left:auto">Remove</button></li>` : '').join('');
+  return rows ? `<details class="rv"><summary><span class="mk zz">Host</span><span>Remove a player</span></summary><div class="body"><ul class="duels" style="padding:0">${rows}</ul></div></details>` : '';
+}
+function standings(g, mi){
+  const R = ranked(g), my = R.findIndex(x => x.i === mi), aliveN = g.P.filter(p => p.l > 0).length;
+  const rows = R.slice(0, 5).map((x, n) => `<li><b class="num">${n + 1}</b><span class="${x.i === mi ? 'w' : ''}">${esc(x.p.n)}${x.i === mi ? ' (you)' : ''}</span><span class="x num">${x.p.l > 0 ? x.p.l + ' 🦷' : 'out'} · ${x.p.ok} right</span></li>`).join('');
+  return `<section class="sticker"><div class="sechead"><h2>Standings</h2>${my >= 0 ? `<span class="pill num">You: ${ordn(my + 1)} of ${R.length}</span>` : `<span class="pill num">${aliveN} standing</span>`}</div><ul class="duels">${rows}</ul></section>`;
 }
 function fighter(g, p, lab, cls, extra, i){ return `<div class="fighter ${cls}"><span class="lab">${lab}</span>${tooth(p.c, p.n, 'lg')}<b class="nm">${esc(p.n)}</b>${lives(p.l, g.lv, i != null && lostNow(g, i))}${extra || ''}</div>`; }
 function matchups(g){
@@ -565,7 +589,8 @@ function vQ(h){
   ${arena(g, q, mi)}
   <div class="timer" id="timerbox"><div class="track" id="ttrack"><i id="tbar"></i></div><b class="num" id="tnum">${g.dur}</b></div>
   ${qCard(g, q, false)}
-  <div class="meta">${out ? '<span class="pill ghost">Spectating</span>' : ''}<span class="pill">${aliveN} still standing</span><span class="muted small">${status}</span>${h.self ? '<button class="btn sm" type="button" data-act="end" style="margin-left:auto">End game</button>' : ''}</div>`;
+  <div class="meta">${out ? '<span class="pill ghost">Spectating</span>' : ''}<span class="pill">${aliveN} still standing</span><span class="muted small">${status}</span>${h.self ? '<button class="btn sm" type="button" data-act="end" style="margin-left:auto">End game</button>' : ''}</div>
+  ${h.self ? hostPanel(g) : ''}`;
 }
 function verdict(g, q, mi, myC){
   const right = myC === q.answer; const pair = g.pr.find(p => p[0] === mi || p[1] === mi); const me = mi >= 0 ? g.P[mi] : null;
@@ -588,20 +613,25 @@ function vRev(h){
     if (p[1] < 0) return `<li><span>${esc(a.n)}</span>${mark(q, ar)}<span class="x">Bye</span></li>`;
     const b = g.P[p[1]], br = g.rs[p[1]]; const res = p[2] === -3 ? 'Both lose a tooth' : p[2] === -4 ? 'Both wrong, go again' : p[2] < 0 ? 'Dead heat' : `${esc(g.P[p[2]].n)} takes a tooth`;
     return `<li><span class="${p[2] === p[0] ? 'w' : ''}">${esc(a.n)}</span>${mark(q, ar)}<span class="muted">vs</span><span class="${p[2] === p[1] ? 'w' : ''}">${esc(b.n)}</span>${mark(q, br)}<span class="x">${res}</span></li>`; }).join('');
-  const aliveN = g.P.filter(p => p.l > 0).length;
+  const aliveN = g.P.filter(p => p.l > 0).length, dropped = g.P.filter(p => p.o === g.r && p.x === 1).map(p => p.n);
   const ctl = h.self ? `<div class="actions"><button class="btn sm" type="button" data-act="hold" aria-pressed="${!!g.hd}">${g.hd ? 'Paused' : 'Pause'}</button><button class="btn sm go" type="button" data-act="next">${aliveN <= 1 ? (aliveN ? 'Show the podium' : 'Show the damage') : 'Next round'}</button>${aliveN > 1 ? '<button class="btn sm" type="button" data-act="end">End game</button>' : ''}</div>` : '';
   return `${statusStrip(g, mi)}
   ${finalBanner(g)}
   ${verdict(g, q, mi, myC)}
   ${arena(g, q, mi)}
   ${qCard(g, q, true, myC)}
-  <section class="sticker"><div class="sechead"><h2>This round</h2><span class="pill num">${aliveN} standing</span></div><ul class="duels">${duels}</ul></section>
-  <div class="nextrow"><span class="muted" id="revcount">${g.hd ? 'The host hit pause. Have your argument.' : ''}</span>${ctl}</div>`;
+  <section class="sticker"><div class="sechead"><h2>This round</h2><span class="pill num">${aliveN} standing</span></div><ul class="duels">${duels}</ul>${dropped.length ? `<p class="muted small" style="margin-top:10px">Dropped for missing two rounds in a row: ${esc(dropped.join(', '))}.</p>` : ''}</section>
+  ${standings(g, mi)}
+  <div class="nextrow"><span class="muted" id="revcount">${g.hd ? 'The host hit pause. Have your argument.' : ''}</span>${ctl}</div>
+  ${h.self ? hostPanel(g) : ''}`;
 }
 function ranked(g){ return g.P.map((p,i) => ({ p, i })).sort((a,b) => (b.p.l > 0) - (a.p.l > 0) || b.p.l - a.p.l || b.p.o - a.p.o || b.p.ok - a.p.ok || a.p.tt - b.p.tt); }
 function vEnd(h){
   const g = h.pr.g, R = ranked(g), win = R[0] && R[0].p.l > 0 ? R[0].p : null, mk = myKey();
-  const rows = R.map((x, n) => `<tr class="${x.p.k === mk ? 'me' : ''}"><td class="n num">${n + 1}</td><td>${esc(x.p.n)}${x.p.b ? ' <span class="muted small">bot</span>' : ''}</td><td class="n num">${x.p.ok}/${x.p.rp}</td><td class="n num">${x.p.ok ? fmtT(x.p.tt / x.p.ok) : '–'}</td><td class="n num">${x.p.w}</td><td class="n num">${x.p.l > 0 ? x.p.l + ' 🦷' : 'R' + x.p.o}</td></tr>`).join('');
+  const rows = R.map((x, n) => `<tr class="${x.p.k === mk ? 'me' : ''}"><td class="n num">${n + 1}</td><td>${esc(x.p.n)}${x.p.b ? ' <span class="muted small">bot</span>' : ''}</td><td class="n num">${x.p.ok}/${x.p.rp}</td><td class="n num">${x.p.ok ? fmtT(x.p.tt / x.p.ok) : '–'}</td><td class="n num">${x.p.w}</td><td class="n num">${x.p.l > 0 ? x.p.l + ' 🦷' : 'R' + x.p.o + (x.p.x === 1 ? ' AFK' : x.p.x === 2 ? ' removed' : '')}</td></tr>`).join('');
+  let fast = null, duel = null, streak = null; g.P.forEach(p => { if (p.bt && (!fast || p.bt < fast.bt)) fast = p; if (p.w > 0 && (!duel || p.w > duel.w)) duel = p; if ((p.ms || 0) >= 2 && (!streak || p.ms > streak.ms)) streak = p; });
+  const awards = [fast && ['Fastest finger', fast.n, fmtT(fast.bt)], duel && ['Duel machine', duel.n, duel.w + (duel.w === 1 ? ' duel won' : ' duels won')], streak && ['Hot streak', streak.n, streak.ms + ' right in a row']].filter(Boolean);
+  const awardsHtml = awards.length ? `<section class="rules">${awards.map(a => `<div><b>${a[0]}</b><span>${esc(a[1])} · ${a[2]}</span></div>`).join('')}</section>` : '';
   const right = C.hist.filter(x => QBY[x.q] && x.c === QBY[x.q].answer).length;
   const review = C.hist.map((x, n) => { const q = QBY[x.q]; if (!q) return ''; const ok = x.c === q.answer;
     return `<details class="rv"><summary><span class="mk ${ok ? 'ok' : x.c < 0 ? 'zz' : 'no'}">${ok ? '✓' : x.c < 0 ? '–' : '✗'}</span><span>${n + 1}. ${esc(q.stem)}</span></summary><div class="body"><ul>${q.options.map((t, i) => `<li class="${i === q.answer ? 'c' : ''}">${LET[i]}. ${esc(t)}${i === q.answer ? ' (correct)' : ''}${i === x.c && !ok ? ' (yours)' : ''}</li>`).join('')}</ul>${esc(q.explain)}</div></details>`; }).join('');
@@ -610,17 +640,19 @@ function vEnd(h){
   const mine = myPlace < 0 ? '' : R[myPlace].p.l > 0 && aliveN > 1 ? `<section class="status alive"><b class="badge">${ord(myPlace + 1).toUpperCase()} PLACE</b><span>Still standing with ${R[myPlace].p.l} of ${g.lv} teeth when the host ended the game.</span></section>` : R[myPlace].p.l > 0 ? `<section class="status alive"><b class="badge">YOU WON</b><span>Last one standing out of ${R.length}.</span></section>` : `<section class="status dead"><b class="badge">${ord(myPlace + 1).toUpperCase()} PLACE</b><span>Out of ${R.length}. You lost your last tooth in round ${R[myPlace].p.o}.</span></section>`;
   return `${mine}<section class="sticker champ"><h2>${win ? (aliveN > 1 ? 'Game called early' : 'Last tooth standing') : 'Nobody wins, go revise'}</h2>${win ? (aliveN === 1 ? '<div class="crown" aria-hidden="true">👑</div>' : '') + tooth(win.c, win.n) + `<div class="who">${esc(win.n)}</div>` : ''}<p style="margin-top:${win ? 6 : 14}px;font-weight:800">${win && aliveN > 1 ? 'In the lead with ' + win.l + (win.l === 1 ? ' tooth' : ' teeth') + ' after ' + g.r + ' rounds.' : win && win.k === mk ? 'That is you. Frame it.' : win ? 'Survived ' + g.r + ' rounds with ' + win.l + (win.l === 1 ? ' tooth' : ' teeth') + ' left.' : 'Everyone left lost their last tooth in round ' + g.r + '.'}</p></section>
   <section class="sticker"><div class="sechead"><h2>The podium</h2><span class="pill num">${g.r} round${g.r === 1 ? '' : 's'}</span></div><div class="tbl"><table><thead><tr><th class="n">#</th><th>Player</th><th class="n">Right</th><th class="n">Avg speed</th><th class="n">Duels won</th><th class="n">Left / out</th></tr></thead><tbody>${rows}</tbody></table></div></section>
+  ${awardsHtml}
   <section class="sticker"><div class="sechead"><h2>Your review</h2><span class="pill num">${right} / ${C.hist.length} right</span></div>${review || '<p class="muted">You joined after the last question, so there is nothing to review.</p>'}</section>
   <div class="actions">${h.self ? '<button class="btn go big" type="button" data-act="rematch">Rematch</button>' : '<span class="muted small">The host can call a rematch. Stay put and you are in.</span>'}<button class="btn" type="button" data-act="leave">Leave</button></div>`;
 }
 
 function reconcile(){
+  if (Net.local.j && !Net.local.g) { const hb = gameById(Net.local.j); if (hb && hb.pr.g.ban && hb.pr.g.ban.includes(myKey())) { C.left = Net.local.j; C.tag = ''; netSet({ j:null, a:null }); toast('The host removed you from this game.'); } }
   if (Net.priv && Net.local.g) { const lob = hosts().find(e => !e.self && e.pr.g.ph === 'lobby'); if (lob && C.toldLobby !== lob.pr.g.id) { C.toldLobby = lob.pr.g.id; toast(nameOf(lob) + ' opened a live lobby. Leave practice to join.'); } }
   if (Net.local.j && !Net.local.g) { const h = gameById(Net.local.j);
     if (h) { C.missingSince = 0; C.hostKey = h.key; }
     else { C.missingSince = C.missingSince || performance.now(); const gone = performance.now() - C.missingSince; const hostHere = !!C.hostKey && everyone().some(e => !e.self && e.key === C.hostKey);
       if ((hostHere && gone > 2500) || gone > 60000) { C.left = Net.local.j; C.missingSince = 0; C.tag = ''; netSet({ j:null, a:null }); toast(hostHere ? 'The host closed the game.' : 'The host has been gone too long, so that game is over.'); } } }
-  else if (!Net.local.g && myName && netReady) { const mk = myKey(); const t = hosts().find(e => !e.self && (e.pr.g.ph === 'q' || e.pr.g.ph === 'rev') && e.pr.g.id !== C.left && e.pr.g.P.some(p => p.k === mk));
+  else if (!Net.local.g && myName && netReady) { const mk = myKey(); const t = hosts().find(e => !e.self && (e.pr.g.ph === 'q' || e.pr.g.ph === 'rev') && e.pr.g.id !== C.left && !(e.pr.g.ban && e.pr.g.ban.includes(mk)) && e.pr.g.P.some(p => p.k === mk));
     if (t) { C.tag = ''; netSet({ n:myName, c:myColor, j:t.pr.g.id }); } }
 }
 function render(){
@@ -662,7 +694,7 @@ document.addEventListener('click', ev => {
   if (act === 'copy') { const url = location.origin + location.pathname; try { navigator.clipboard.writeText(url).then(() => toast('Invite link copied. Send it to your mates.'), () => toast(url)); } catch { toast(url); } return; }
   if (act === 'create') { if (isOwner && needName()) createGame(false); return; }
   if (act === 'practice') { if (needName()) createGame(true); return; }
-  if (act === 'join') { const t = hosts().find(e => !e.self && e.pr.g.ph !== 'end'); if (t && (t.pr.g.ph === 'lobby' || t.pr.g.P.some(p => p.k === myKey())) && needName()) { C.tag = ''; C.left = ''; netSet({ j:t.pr.g.id, a:null }); } return; }
+  if (act === 'join') { const t = hosts().find(e => !e.self && e.pr.g.ph !== 'end'); if (t && !(t.pr.g.ban && t.pr.g.ban.includes(myKey())) && (t.pr.g.ph === 'lobby' || t.pr.g.P.some(p => p.k === myKey())) && needName()) { C.tag = ''; C.left = ''; netSet({ j:t.pr.g.id, a:null }); } return; }
   if (act === 'leave') { leave(); return; }
   if (!g) return;
   if (act === 'start') startGame();
@@ -670,8 +702,9 @@ document.addEventListener('click', ev => {
   else if (act === 'end' && (g.ph === 'q' || g.ph === 'rev')) { if (C.endArm && performance.now() - C.endArm < 5000) { C.endArm = 0; hostSet(x => { x.ph = 'end'; x.hd = 0; }); } else { C.endArm = performance.now(); toast('Tap End game again to end it for everyone.'); } }
   else if (act === 'hold' && g.ph === 'rev') { H.t0 = performance.now() - Math.max(0, g.rv - 4) * 1000; hostSet(x => { x.hd = x.hd ? 0 : 1; }); }
   else if (act === 'rematch' && g.ph === 'end') hostSet(x => { x.ph = 'lobby'; x.m++; x.r = 0; x.q = null; x.P = []; x.pr = []; x.rs = []; x.bl = []; });
-  else if (b.dataset.set && g.ph === 'lobby') { const k = b.dataset.set, v = Number(b.dataset.v); if (['lv','dur','im','bots','sk'].includes(k)) hostSet(x => { x[k] = v; }); }
+  else if (b.dataset.set && g.ph === 'lobby') { const k = b.dataset.set, v = Number(b.dataset.v); if (['lv','dur','im','bots','sk','rv','hp'].includes(k)) hostSet(x => { x[k] = v; }); }
   else if (b.dataset.case && g.ph === 'lobby') { const c = b.dataset.case; hostSet(x => { x.cs = x.cs.includes(c) ? x.cs.filter(y => y !== c) : CASES.filter(y => y === c || x.cs.includes(y)); }); }
+  else if (b.dataset.kick) { const k = b.dataset.kick; if (C.kickArm && C.kickArm.k === k && performance.now() - C.kickArm.t < 5000) { C.kickArm = null; kick(k); toast('Removed.'); } else { C.kickArm = { k, t:performance.now() }; toast('Tap again to remove them from the game.'); } }
 });
 document.addEventListener('input', ev => { if (ev.target.id === 'nameIn') { myName = cleanName(ev.target.value); if (C.nameErr) { C.nameErr = ''; } } });
 document.addEventListener('keydown', ev => {
