@@ -20,7 +20,7 @@
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1c1436;--dot:#271c49;--card:#2b2150;--soft:#382c64;--ink:#0a0616;--text:#fff3d6;--muted:#bbafdc;color-scheme:dark}}
 :root[data-theme="dark"]{--bg:#1c1436;--dot:#271c49;--card:#2b2150;--soft:#382c64;--ink:#0a0616;--text:#fff3d6;--muted:#bbafdc;color-scheme:dark}
 *{box-sizing:border-box}
-html,body{margin:0}
+html,body{margin:0;overscroll-behavior-y:contain}
 body{background:var(--bg) radial-gradient(var(--dot) 2px,transparent 2.5px) 0 0/22px 22px;color:var(--text);font-family:var(--body);font-weight:700;font-size:16px;line-height:1.45;-webkit-font-smoothing:antialiased;min-height:100vh}
 button,input{font:inherit;color:inherit}
 button{cursor:pointer}
@@ -250,7 +250,7 @@ details.rv summary::-webkit-details-marker{display:none}
 details.rv .body{padding:0 12px 12px;font-weight:700}
 details.rv ul{margin:8px 0;padding-left:20px}
 details.rv li.c{font-weight:900}
-#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:30;background:var(--ink);color:#fff3d6;border-radius:14px;padding:10px 16px;font-weight:800;max-width:calc(100% - 32px);text-align:center}
+#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:30;pointer-events:none;background:var(--ink);color:#fff3d6;border-radius:14px;padding:10px 16px;font-weight:800;max-width:calc(100% - 32px);text-align:center}
 #confetti{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:20}
 </style>
 </div>
@@ -279,7 +279,7 @@ let QS = [], QBY = {}, qsError = false;
 let room = null, user = null, myUid = null, roomDead = false, netReady = false, connected = false, isOwner = false;
 const Net = { local: {}, priv: false };
 const C = { tag:'', qStart:0, ans:null, sawQ:'', revAt:0, hist:[], histM:'', offSince:0, missingSince:0, nameErr:'', toldLobby:'', hostKey:'', left:'' };
-const H = { used:new Set(), plan:{}, byes:{}, last:'', t0:0 };
+const H = { used:new Set(), plan:{}, byes:{}, last:'', t0:0, hold:0, lastTick:0, wasLive:null };
 let soundOn = true, actx = null, lastHTML = '', toastT = 0;
 
 const ls = { get(k){ try { return localStorage.getItem(k); } catch { return null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch {} }, del(k){ try { localStorage.removeItem(k); } catch {} } };
@@ -315,7 +315,8 @@ function everyone(){
   return out;
 }
 function validG(g){ return !!g && typeof g === 'object' && g.v === PROTO && typeof g.id === 'string' && typeof g.ph === 'string' && Array.isArray(g.P) && g.P.length <= 80 && Array.isArray(g.pr) && Array.isArray(g.rs) && Array.isArray(g.cs); }
-function hosts(){ return everyone().filter(e => validG(e.pr.g)).sort((a,b) => (a.pr.g.ph === 'end') - (b.pr.g.ph === 'end') || (a.pr.g.t0||0) - (b.pr.g.t0||0) || (a.key < b.key ? -1 : 1)); }
+function hosts(){ const best = new Map(); for (const e of everyone()) { if (!validG(e.pr.g)) continue; const o = best.get(e.pr.g.id); if (!o || (e.self && !o.self) || (!o.self && !e.self && (e.pr.g.sq || 0) > (o.pr.g.sq || 0))) best.set(e.pr.g.id, e); }
+  return [...best.values()].sort((a,b) => (a.pr.g.ph === 'end') - (b.pr.g.ph === 'end') || (a.pr.g.t0||0) - (b.pr.g.t0||0) || (a.key < b.key ? -1 : 1)); }
 function gameById(id){ return hosts().find(e => e.pr.g.id === id) || null; }
 function myGame(){ if (Net.local.g) return { self:true, key:myKey(), pr:Net.local }; return Net.local.j ? gameById(Net.local.j) : null; }
 function nameOf(e){ return cleanName(e.pr.n) || 'Mystery tooth'; }
@@ -354,7 +355,7 @@ function tryRestore(){
   if (Date.now() - s.ts > 180000 || s.g.ph === 'end') { ls.del('idsbr_host'); return; }
   if (!(s.priv || isOwner) || Net.local.g || Net.local.j || !myName) return;
   Net.priv = !!s.priv; H.used = new Set(Array.isArray(s.used) ? s.used : []); H.byes = s.byes || {}; H.last = s.last || ''; H.t0 = performance.now();
-  const g = s.g; g.hd = 0; if (g.ph === 'q') { g.bl = []; const q = QBY[g.q]; H.plan = q ? planBots(g, g.P, q) : {}; }
+  const g = s.g; g.hd = 0; g.sq = (g.sq || 0) + 1; if (g.ph === 'q') { g.bl = []; const q = QBY[g.q]; H.plan = q ? planBots(g, g.P, q) : {}; }
   netSet({ n:myName, c:myColor, g, j:g.id }); saveHost(); toast('Picked your game back up.');
 }
 function pool(g){ return QS.filter(q => g.cs.includes(q.case) && (g.im || !q.image)); }
@@ -391,20 +392,21 @@ function nextRound(Pnew){
   hostSet(g => { g.P = P; g.ph = 'q'; g.r = (Pnew ? 0 : g.r) + 1; g.q = q.k; g.pr = pr; g.rs = []; g.bl = []; g.hd = 0; g.fin = alive.length === 2 ? 1 : 0; });
 }
 function answersNow(g, el){
-  const ev = everyone(), out = {}; let allIn = true; const bl = [];
+  const ev = everyone(), out = {}; let allIn = true, here = 0, away = 0; const bl = [];
   g.P.forEach((p,i) => { if (p.l <= 0) return;
     if (p.b) { const pl = H.plan[i]; if (pl && el >= pl.t) { out[i] = pl; bl.push(i); } else allIn = false; return; }
-    const es = ev.filter(e => e.key === p.k); if (!es.length) return;
+    const es = ev.filter(e => e.key === p.k); if (!es.length) { away++; return; } here++;
     const e = es.find(e => { const a = e.pr.a; return a && a.g === g.id && a.m === g.m && a.r === g.r; });
     if (e) { const a = e.pr.a; out[i] = { c:int(a.c,-1,4,-1), t:Math.max(0, Math.min(Number(a.t) || 0, g.dur * 1000)) }; } else allIn = false; });
+  if (away && !here) allIn = false;                                               // nobody alive is reachable: that is a connection problem, not a full house, so wait out the clock
   return { out, allIn, bl };
 }
 function resolve(g0, ans){
   const q = QBY[g0.q]; const dur = g0.dur * 1000;
   hostSet(g => { const rs = g.P.map(() => null);
     const get = i => ans[i] || { c:-1, t:dur };
-    const note = (P, a, c) => { if (c) { P.bt = P.bt ? Math.min(P.bt, a.t) : a.t; P.sk = (P.sk || 0) + 1; P.ms = Math.max(P.ms || 0, P.sk); } else P.sk = 0; if (!P.b) P.af = a.c < 0 ? (P.af || 0) + 1 : 0; };
-    g.pr.forEach(p => { const [i, j] = p; const ai = get(i); rs[i] = [ai.c, ai.t]; const ci = ai.c === q.answer; const Pi = g.P[i]; Pi.rp++; if (ci) { Pi.ok++; Pi.tt += ai.t; } note(Pi, ai, ci);
+    const note = (P, a, c, bye) => { if (c) { P.bt = P.bt ? Math.min(P.bt, a.t) : a.t; P.sk = (P.sk || 0) + 1; P.ms = Math.max(P.ms || 0, P.sk); } else P.sk = 0; if (!P.b) P.af = a.c < 0 ? (P.af || 0) + (bye ? 0 : 1) : 0; };
+    g.pr.forEach(p => { const [i, j] = p; const ai = get(i); rs[i] = [ai.c, ai.t]; const ci = ai.c === q.answer; const Pi = g.P[i]; Pi.rp++; if (ci) { Pi.ok++; Pi.tt += ai.t; } note(Pi, ai, ci, j < 0);
       if (j < 0) { p[2] = -2; return; }
       const aj = get(j); rs[j] = [aj.c, aj.t]; const cj = aj.c === q.answer; const Pj = g.P[j]; Pj.rp++; if (cj) { Pj.ok++; Pj.tt += aj.t; } note(Pj, aj, cj);
       let w = -3; if (ci && cj) w = ai.t === aj.t ? -1 : (ai.t < aj.t ? i : j); else if (ci) w = i; else if (cj) w = j;
@@ -416,7 +418,8 @@ function resolve(g0, ans){
     // a living player who gives no answer two rounds running is dropped, unless that would leave nobody; spectators are never touched
     const afk = g.P.filter(p => p.l > 0 && !p.b && (p.af || 0) >= 2);
     if (afk.length && g.P.some(p => p.l > 0 && !afk.includes(p))) afk.forEach(p => { p.l = 0; p.o = g.r; p.x = 1; });
-    g.rs = rs; g.ph = 'rev'; g.bl = []; });
+    const left = g.P.filter(p => p.l > 0);
+    g.rs = rs; g.ph = left.length > 1 && left.every(p => !p.b && (p.af || 0) >= 3) ? 'end' : 'rev'; g.bl = []; });
   H.t0 = performance.now();
 }
 function kick(key){ const g = Net.local.g; if (!g || !key || key === myKey()) return;
@@ -424,13 +427,22 @@ function kick(key){ const g = Net.local.g; if (!g || !key || key === myKey()) re
     if (i >= 0 && x.P[i].l > 0) { x.P[i].l = 0; x.P[i].o = x.r; x.P[i].x = 2;
       if (x.ph === 'q') { const pr = x.pr.find(p => p[0] === i || p[1] === i); if (pr) { if (pr[1] < 0) x.pr = x.pr.filter(p => p !== pr); else { pr[0] = pr[0] === i ? pr[1] : pr[0]; pr[1] = -1; } } } } });
 }
+document.addEventListener('visibilitychange', () => { if (!document.hidden) H.hold = Math.max(H.hold, performance.now() + 2500); });
+function hostHold(now){   // true while the host should wait: offline, just back online, or this tab has only just woken up
+  const solo = !room || roomDead || Net.priv, live = solo || connected;
+  if (!solo && live && H.wasLive === false) H.hold = Math.max(H.hold, now + 4500);
+  if (!solo && H.lastTick && now - H.lastTick > 5000 && !document.hidden) H.hold = Math.max(H.hold, now + 2500);
+  H.wasLive = live; H.lastTick = now;
+  return !live || now < H.hold;
+}
 function hostTick(){
   const g = Net.local.g; if (!g || !QS.length) return; const now = performance.now();
+  const hold = hostHold(now);
   if (now - (H.saved || 0) > 20000) saveHost();
   if (g.ph === 'q') { const el = now - H.t0; const { out, allIn, bl } = answersNow(g, el);
-    if ((allIn && el > 500) || el >= g.dur * 1000 + 2000) { resolve(g, out); return; }
+    if (!hold && ((allIn && el > 500) || el >= g.dur * 1000 + 3000)) { resolve(g, out); return; }
     if (bl.length !== g.bl.length) hostSet(x => { x.bl = bl; }); }
-  else if (g.ph === 'rev') { if (!g.hd && now - H.t0 >= g.rv * 1000) nextRound(); }
+  else if (g.ph === 'rev') { if (!g.hd && !hold && now - H.t0 >= g.rv * 1000) nextRound(); }
 }
 
 /* ---------- client phase tracking ---------- */
@@ -458,6 +470,7 @@ function track(g){
 }
 function answer(c){
   const h = myGame(); if (!h) return; const g = h.pr.g; if (g.ph !== 'q' || C.ans) return;
+  if (c >= 0 && performance.now() - C.qStart < 400) return;
   const el = Math.round(Math.min(performance.now() - C.qStart, g.dur * 1000)); C.ans = { c, t: c < 0 ? g.dur * 1000 : el };
   if (c >= 0) sfx.lock(); netSet({ a:{ g:g.id, m:g.m, r:g.r, c, t:C.ans.t } });
 }
@@ -510,7 +523,7 @@ function vLobby(h){
   return `<section class="sticker">
     <div class="sechead"><h2>${Net.priv ? 'Practice room' : 'The waiting room'}</h2><span class="pill num">${n} / ${MAXP}</span></div>
     <div class="players">${plist}</div>
-    <p class="muted small" style="margin-top:12px">${Net.priv ? 'Just you and the bots. Nobody else can see this.' : host ? 'Send the invite link. Mates open it, pick a username and press Join. Once you start, the doors shut.' : 'Waiting for ' + esc(nameOf(h)) + ' to start. Stretch your thumbs.'}</p>
+    <p class="muted small" style="margin-top:12px">${Net.priv ? 'Just you and the bots. Nobody else can see this.' : host ? 'Send the invite link. Mates open it, pick a username and press Join. Once you start, the doors shut. Keep this page open and on screen while you host.' : 'Waiting for ' + esc(nameOf(h)) + ' to start. Stretch your thumbs.'}</p>
   </section>
   <section class="sticker">
     <div class="sechead"><h2>House rules</h2><span class="pill num">${pot} questions in the pot</span></div>
@@ -589,7 +602,7 @@ function vQ(h){
   ${arena(g, q, mi)}
   <div class="timer" id="timerbox"><div class="track" id="ttrack"><i id="tbar"></i></div><b class="num" id="tnum">${g.dur}</b></div>
   ${qCard(g, q, false)}
-  <div class="meta">${out ? '<span class="pill ghost">Spectating</span>' : ''}<span class="pill">${aliveN} still standing</span><span class="muted small">${status}</span>${h.self ? '<button class="btn sm" type="button" data-act="end" style="margin-left:auto">End game</button>' : ''}</div>
+  <div class="meta">${out ? '<span class="pill ghost">Spectating</span>' : ''}<span class="pill">${aliveN} still standing</span><span class="muted small">${status}</span><span class="pill" id="stall" hidden></span>${h.self ? '<button class="btn sm" type="button" data-act="end" style="margin-left:auto">End game</button>' : ''}</div>
   ${h.self ? hostPanel(g) : ''}`;
 }
 function verdict(g, q, mi, myC){
@@ -651,7 +664,7 @@ function reconcile(){
   if (Net.local.j && !Net.local.g) { const h = gameById(Net.local.j);
     if (h) { C.missingSince = 0; C.hostKey = h.key; }
     else { C.missingSince = C.missingSince || performance.now(); const gone = performance.now() - C.missingSince; const hostHere = !!C.hostKey && everyone().some(e => !e.self && e.key === C.hostKey);
-      if ((hostHere && gone > 2500) || gone > 60000) { C.left = Net.local.j; C.missingSince = 0; C.tag = ''; netSet({ j:null, a:null }); toast(hostHere ? 'The host closed the game.' : 'The host has been gone too long, so that game is over.'); } } }
+      if ((hostHere && gone > 2500) || gone > 120000) { C.left = hostHere ? Net.local.j : ''; C.missingSince = 0; C.tag = ''; netSet({ j:null, a:null }); toast(hostHere ? 'The host closed the game.' : 'The host has been gone a while. If they come back you drop straight back in.'); } } }
   else if (!Net.local.g && myName && netReady) { const mk = myKey(); const t = hosts().find(e => !e.self && (e.pr.g.ph === 'q' || e.pr.g.ph === 'rev') && e.pr.g.id !== C.left && !(e.pr.g.ban && e.pr.g.ban.includes(mk)) && e.pr.g.P.some(p => p.k === mk));
     if (t) { C.tag = ''; netSet({ n:myName, c:myColor, j:t.pr.g.id }); } }
 }
@@ -677,8 +690,9 @@ function tick(){
   if (g.ph === 'q') { const el = performance.now() - C.qStart, left = Math.max(0, g.dur * 1000 - el); const bar = $('tbar'), num = $('tnum'), tr = $('ttrack');
     if (bar) bar.style.width = (left / (g.dur * 10)) + '%'; if (num) num.textContent = Math.ceil(left / 1000); if (tr) tr.classList.toggle('low', left <= 5000); const tb = $('timerbox'); if (tb) tb.classList.toggle('low', left <= 5000 && left > 0 && !C.ans);
     const secs = Math.ceil(left / 1000); if (!C.ans && secs >= 1 && secs <= 3 && C.lastTick !== secs) { C.lastTick = secs; sfx.tick(); }
+    const st = $('stall'); if (st) { const msg = h.self ? (room && !roomDead && !Net.priv && !connected ? "📡 You're offline. The round waits for you." : '') : (el > g.dur * 1000 + 8000 ? "📡 Waiting on the host's connection…" : ''); if (st.hidden !== !msg) st.hidden = !msg; if (msg && st.textContent !== msg) st.textContent = msg; }
     if (!C.ans && left <= 0) answer(-1); }
-  else if (g.ph === 'rev' && !g.hd) { const rc = $('revcount'); if (rc) { const s = Math.max(0, Math.ceil(g.rv - (performance.now() - C.revAt) / 1000)); const last = g.P.filter(p => p.l > 0).length <= 1; rc.textContent = s > 0 ? (last ? 'Podium in ' : 'Next round in ') + s : 'Any second now…'; } }
+  else if (g.ph === 'rev' && !g.hd) { const rc = $('revcount'); if (rc) { const s = Math.max(0, Math.ceil(g.rv - (performance.now() - C.revAt) / 1000)); const last = g.P.filter(p => p.l > 0).length <= 1; const late = performance.now() - C.revAt > g.rv * 1000 + 8000; rc.textContent = s > 0 ? (last ? 'Podium in ' : 'Next round in ') + s : h.self && room && !roomDead && !Net.priv && !connected ? "You're offline. The game waits for you." : late && !h.self ? "Waiting on the host's connection…" : 'Any second now…'; } }
 }
 setInterval(() => { try { hostTick(); tick(); if (Net.local.j && !Net.local.g) schedule(); } catch (e) { console.error(e); } }, 120);
 
@@ -695,7 +709,9 @@ document.addEventListener('click', ev => {
   if (act === 'create') { if (isOwner && needName()) createGame(false); return; }
   if (act === 'practice') { if (needName()) createGame(true); return; }
   if (act === 'join') { const t = hosts().find(e => !e.self && e.pr.g.ph !== 'end'); if (t && !(t.pr.g.ban && t.pr.g.ban.includes(myKey())) && (t.pr.g.ph === 'lobby' || t.pr.g.P.some(p => p.k === myKey())) && needName()) { C.tag = ''; C.left = ''; netSet({ j:t.pr.g.id, a:null }); } return; }
-  if (act === 'leave') { leave(); return; }
+  if (act === 'leave') { const lg = Net.local.g;
+    if (lg && !Net.priv && lg.ph !== 'end' && joined(lg).some(e => !e.self) && !(C.closeArm && performance.now() - C.closeArm < 5000)) { C.closeArm = performance.now(); toast('Tap again to close the game for everyone.'); return; }
+    C.closeArm = 0; leave(); return; }
   if (!g) return;
   if (act === 'start') startGame();
   else if (act === 'next' && g.ph === 'rev') nextRound();
@@ -735,15 +751,14 @@ function makeRoom(){
   const pub = c => { try { if (c.connected) c.publish(base + me, body(false), { qos:1, retain:RETAIN }); } catch {} };
   const pubAll = () => clients.forEach(pub);
   const conn = () => { const u = up(); csubs.forEach(f => { try { f(u); } catch {} }); };
-  let hiT = 0;
-  function onMsg(topic, buf){
-    if (topic === hi) { if (String(buf || '') !== me && !hiT) hiT = setTimeout(() => { hiT = 0; pubAll(); }, 40 + Math.random() * 260); return; }   // someone just arrived: tell them where things stand
+  function onMsg(c, topic, buf, pkt){
+    if (topic === hi) { if (String(buf || '') !== me && !c._hi) c._hi = setTimeout(() => { c._hi = 0; pub(c); }, mine.g ? 60 + Math.random() * 240 : 300 + Math.random() * 2000); return; }   // someone just arrived on this relay: tell them where things stand (the host answers first, everyone else spreads out so a full room never floods the relay)
     if (topic.slice(0, base.length) !== base) return; const id = topic.slice(base.length); if (!id || id === me || id.length > 80 || id.indexOf('/') >= 0) return;
     const txt = String(buf || ''), o = others.get(id), now = Date.now();
     if (!txt) { if (o && !o.bye) o.bye = now; return; }                       // one relay lost them: wait and see if the other still hears them
     let m = null; try { m = JSON.parse(txt); } catch { return; }
     if (!m || typeof m !== 'object' || typeof m.s !== 'number' || typeof m.t !== 'number') return;
-    if (Math.abs(now - m.t) > 90000) return;                                  // a stale leftover from an earlier session
+    if (pkt && pkt.retain && Math.abs(now - m.t) > 90000) return;             // a leftover the relay kept from an earlier session. Live messages are never judged by the clock, so a device with the wrong time still works
     if (m.x) { if (!o || m.s >= o.sq) { if (others.delete(id)) rebuild(); } return; }
     if (!m.p || typeof m.p !== 'object') return;
     if (o && m.s < o.sq) return;
@@ -753,10 +768,23 @@ function makeRoom(){
   BROKERS.forEach((b, i) => { let c = null; const url = typeof b === 'string' ? b : b.url, auth = typeof b === 'string' ? {} : { username:b.username, password:b.password };
     try { c = window.mqtt.connect(url, Object.assign({ clientId:'idsbr_' + tab + '_' + i, clean:true, keepalive:20, reconnectPeriod:2500, connectTimeout:9000, resubscribe:true, will:{ topic:base + me, payload:'', qos:1, retain:true } }, auth)); } catch (e) { console.error(e); return; }
     clients.push(c);
-    c.on('connect', () => { try { c.subscribe([base + '+', hi], { qos:1 }, () => { try { c.publish(hi, me, { qos:0, retain:false }); } catch {} }); } catch {} pub(c); conn(); });
-    c.on('close', conn); c.on('offline', conn); c.on('error', () => {}); c.on('message', onMsg); });
-  setInterval(pubAll, 8000);
-  setInterval(() => { const now = Date.now(); let ch = false; others.forEach((o, id) => { if (now - o.seen > 40000 || (o.bye && now - o.bye > 12000 && o.seen < o.bye)) { others.delete(id); ch = true; } }); if (ch) rebuild(); }, 1000);
+    c.on('connect', () => { c._n = 0; c.options.reconnectPeriod = 2500; try { c.subscribe([base + '+', hi], { qos:1 }, () => { try { c.publish(hi, me, { qos:0, retain:false }); } catch {} }); } catch {} pub(c); conn(); });
+    c.on('reconnect', () => { c._n = (c._n || 0) + 1; pace(c, c._n >= 12 ? 20000 : c._n >= 4 ? 8000 : 2500); });   // a relay that keeps refusing gets asked less and less often
+    c.on('close', conn); c.on('offline', conn); c.on('error', () => {}); c.on('message', (t, b, p) => onMsg(c, t, b, p)); });
+  function pace(c, ms){ if (c.options.reconnectPeriod === ms) return; c.options.reconnectPeriod = ms; try { if (c.reconnecting && typeof c._clearReconnect === 'function' && typeof c._setupReconnect === 'function') { c._clearReconnect(); c._setupReconnect(); } } catch {} }
+  const hurry = () => clients.forEach(c => { if (!c.connected) { c._n = 0; pace(c, 2500); } });
+  let lastBeat = Date.now(), lastPrune = Date.now();
+  function pulse(){ const now = Date.now();
+    if (now - lastBeat >= 8000) { lastBeat = now; pubAll(); }
+    if (now - lastPrune < 1000) return; const slept = now - lastPrune > 6000; lastPrune = now; let ch = false;
+    if (slept) { lastBeat = now; pubAll(); hurry(); }
+    others.forEach((o, id) => { if (slept) { o.seen = Math.max(o.seen, now - 25000); if (o.bye) o.bye = now; }   // this page was asleep: let everyone check back in before dropping anybody
+      else if (now - o.seen > 40000 || (o.bye && now - o.bye > 12000 && o.seen < o.bye)) { others.delete(id); ch = true; } });
+    if (ch) rebuild(); }
+  setInterval(pulse, 1000);
+  try { const w = new Worker(URL.createObjectURL(new Blob(['setInterval(function(){postMessage(0)},500)'], { type:'text/javascript' }))); w.onmessage = () => { try { pulse(); hostTick(); } catch (e) { console.error(e); } }; } catch {}   // keeps the heartbeat and the host's clock running when this tab is in the background
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { hurry(); pulse(); } });
+  window.addEventListener('online', hurry);
   const bye = () => clients.forEach(c => { try { if (c.connected) { c.publish(base + me, body(true), { qos:0, retain:false }); if (RETAIN) c.publish(base + me, '', { qos:0, retain:true }); } } catch {} });
   window.addEventListener('pagehide', bye);
   window.addEventListener('pageshow', ev => { if (ev.persisted) { sq++; pubAll(); } });
@@ -785,6 +813,13 @@ async function connect(){
   } catch (e) { console.error(e); room = null; }
   netReady = true; C.offSince = performance.now(); lastHTML = ''; tryRestore(); schedule();
   setInterval(() => { if (!connected && !myGame()) { lastHTML = ''; schedule(); } }, 3000);
+  // keep the screen awake while you are in a lobby or a game, so a phone that locks itself does not drop you
+  let wl = null, wlBusy = false;
+  const wake = () => { try { const inGame = !!(Net.local.j || Net.local.g);
+      if (wl && !wl.released) { if (!inGame) { wl.release().catch(() => {}); wl = null; } return; }
+      if (!inGame || wlBusy || !navigator.wakeLock || document.hidden) return;
+      wlBusy = true; navigator.wakeLock.request('screen').then(l => { wl = l; wlBusy = false; }, () => { wlBusy = false; }); } catch { wlBusy = false; } };
+  document.addEventListener('click', wake); document.addEventListener('visibilitychange', wake); setInterval(wake, 10000);
 }
 paintSound(); schedule(); loadQs(); connect();
 })();
