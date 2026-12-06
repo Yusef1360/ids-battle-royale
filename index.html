@@ -6,6 +6,11 @@
 <meta name="robots" content="noindex,nofollow">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 48 52%27%3E%3Cpath d=%27M24 6c-5-4-16-4-18 6-1.6 8 2 14 3.5 21 1 5 1.5 13 5 13 3.6 0 3-9 5-13 1-2 2-3 4.5-3s3.500 1 4.500 3c2 4 1.400 13 5 13 3.500 0 4-8 5-13 1.500-7 5.100-13 3.500-21-2-10-13-10-18-6z%27 fill=%27%23ffd447%27 stroke=%27%23231942%27 stroke-width=%273%27/%3E%3C/svg%3E">
 <title>IDS Battle Royale</title>
+<meta name="description" content="1v1 quiz duels on IDS 2.1 MCQs. Open the link, pick a username and join.">
+<meta property="og:title" content="IDS Battle Royale">
+<meta property="og:description" content="1v1 quiz duels on IDS 2.1 MCQs. Open the link, pick a username and join. Last tooth standing wins.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#ff6b9d">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=Nunito:wght@600;700;800;900&display=swap">
 <style>
@@ -141,7 +146,6 @@ img{max-width:100%}
 .fighter .st{font-size:13px;font-weight:900;min-height:1.4em}
 .fighter .lives{font-size:18px}
 .fighter.lost{background:var(--soft);color:var(--text)}
-.fighter.lost .tooth{animation:shake .6s}
 .arena .vs{position:absolute;left:50%;top:76px;margin:-27px 0 0 -27px;z-index:1}
 .fighter.you{padding-right:16px}.fighter.foe,.fighter.none{padding-left:16px}
 @media (max-width:520px){.arena .vs{width:46px;height:46px;font-size:20px;margin:-23px 0 0 -23px}}
@@ -152,6 +156,47 @@ img{max-width:100%}
 .final{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;background:var(--yellow);color:#231942;border:3px solid var(--ink);border-radius:16px;padding:10px 16px;box-shadow:4px 4px 0 var(--ink);transform:rotate(-.7deg);font-weight:800}
 .final b{font-family:var(--display);font-weight:400;font-size:clamp(26px,7.5vw,40px);line-height:1;letter-spacing:.02em}
 .arena.fin{border-width:5px;outline:4px solid var(--yellow);outline-offset:2px}
+/* one-shot motion plays only while a round or result is fresh, so later re-renders never replay it */
+.phase{display:contents}
+.fresh .arena.enter .fighter.you{animation:inL .5s cubic-bezier(.2,1.3,.4,1) both}
+.fresh .arena.enter .fighter.foe,.fresh .arena.enter .fighter.none{animation:inR .5s cubic-bezier(.2,1.3,.4,1) both}
+.fresh .arena.enter .vs{animation:vspop .45s .3s cubic-bezier(.3,1.8,.5,1) both,wob 1.4s .8s ease-in-out infinite}
+@keyframes inL{from{transform:translateX(-60%);opacity:0}to{transform:none;opacity:1}}
+@keyframes inR{from{transform:translateX(60%);opacity:0}to{transform:none;opacity:1}}
+@keyframes vspop{from{transform:scale(0) rotate(-90deg)}to{transform:scale(1) rotate(0)}}
+.fresh .q.ask .opt{animation:rise .32s both}
+.fresh .q.ask .opt:nth-child(2){animation-delay:.05s}.fresh .q.ask .opt:nth-child(3){animation-delay:.1s}.fresh .q.ask .opt:nth-child(4){animation-delay:.15s}.fresh .q.ask .opt:nth-child(5){animation-delay:.2s}
+@keyframes rise{from{transform:translateY(14px);opacity:0}to{transform:none;opacity:1}}
+.fighter.won{box-shadow:inset 0 0 0 6px var(--yellow)}
+.fresh .fighter.won .tooth{animation:hop .8s .15s cubic-bezier(.3,1.5,.5,1)}
+@keyframes hop{0%,100%{transform:none}30%{transform:translateY(-18px) scale(1.2) rotate(-8deg)}60%{transform:translateY(0) scale(1.05) rotate(6deg)}}
+.fresh .fighter.lost .tooth{animation:shake .6s .1s}
+.fresh .ribbon,.fresh .hit,.fresh .even{animation:stamp .4s .35s cubic-bezier(.3,1.8,.5,1) both}
+@keyframes stamp{from{transform:scale(2.6) rotate(-14deg);opacity:0}to{opacity:1}}
+.fresh .verdict{animation:pop .4s cubic-bezier(.3,1.6,.5,1)}
+.fresh .opt.right{animation:yes .7s .15s}
+@keyframes yes{0%,100%{transform:none}35%{transform:scale(1.04)}65%{transform:scale(.99)}}
+.fresh .opt.wrong{animation:shake .5s .15s}
+.fresh .lives i.pop{animation:toothpop 1s .35s both}
+@keyframes toothpop{0%{filter:none;opacity:1;transform:none}30%{filter:none;opacity:1;transform:scale(1.9) rotate(-14deg)}100%{filter:grayscale(1);opacity:.25;transform:none}}
+.timer.low b{color:var(--bad);animation:beat .5s ease-in-out infinite}
+@keyframes beat{50%{transform:scale(1.28)}}
+.fresh .champ{animation:pop .5s cubic-bezier(.3,1.6,.5,1)}
+.crown{font-size:46px;line-height:1;margin:10px 0 -22px;position:relative;z-index:1;animation:bob 1.6s ease-in-out infinite}
+.fresh tbody tr{animation:rise .3s both}.fresh tbody tr:nth-child(2){animation-delay:.06s}.fresh tbody tr:nth-child(3){animation-delay:.12s}.fresh tbody tr:nth-child(4){animation-delay:.18s}.fresh tbody tr:nth-child(n+5){animation-delay:.24s}
+.duels{max-height:330px;overflow-y:auto}
+/* full-screen result splash */
+#splash{position:fixed;inset:0;z-index:25;display:grid;place-items:center;pointer-events:none;padding:16px}
+#splash .card{text-align:center;border:5px solid #231942;border-radius:28px;padding:20px 30px 22px;box-shadow:8px 8px 0 #231942;max-width:min(92vw,560px);color:#231942;animation:splash var(--sd,1.3s) cubic-bezier(.3,1.5,.5,1) both}
+#splash b{display:block;font-family:var(--display);font-weight:400;font-size:clamp(40px,13vw,84px);line-height:1;overflow-wrap:anywhere}
+#splash span{display:block;margin-top:8px;font-weight:900;font-size:clamp(16px,4.6vw,22px);overflow-wrap:anywhere}
+#splash.win .card{background:#35d6ae}#splash.lose .card{background:#ff6b6b}#splash.meh .card,#splash.gold .card{background:#ffd447}#splash.round .card{background:#fffdf6}
+#splash.round,#splash.gold{place-items:start center;padding-top:118px}
+#splash.out .card{background:#231942;color:#fff3d6;border-color:#0a0616;box-shadow:8px 8px 0 #0a0616}
+@keyframes splash{0%{transform:scale(.2) rotate(-12deg);opacity:0}16%{transform:scale(1.08) rotate(2deg);opacity:1}26%{transform:scale(1) rotate(-1deg)}82%{transform:scale(1) rotate(-1deg);opacity:1}100%{transform:scale(1.25);opacity:0}}
+.wrap.rumble{animation:rumble .45s}
+@keyframes rumble{0%,100%{transform:none}20%{transform:translate(-7px,3px)}40%{transform:translate(7px,-3px)}60%{transform:translate(-5px,2px)}80%{transform:translate(4px,-1px)}}
+@media (max-width:520px){.hero{padding-bottom:64px}}
 /* timer */
 .timer{display:flex;align-items:center;gap:10px}
 .track{flex:1;height:22px;border:3px solid var(--ink);border-radius:999px;background:var(--card);overflow:hidden}
@@ -174,7 +219,7 @@ img{max-width:100%}
 .opt.dim{opacity:.55;box-shadow:2px 2px 0 var(--ink)}
 .opt .tagr{margin-left:auto;font-size:12px;font-weight:900;white-space:nowrap;padding-left:8px}
 /* reveal */
-.verdict{padding:16px 18px;transform:rotate(-.8deg);animation:pop .35s cubic-bezier(.3,1.6,.5,1)}
+.verdict{padding:16px 18px;transform:rotate(-.8deg)}
 .verdict.win{background:var(--mint);color:var(--on)}.verdict.lose{background:var(--bad);color:var(--on)}.verdict.meh{background:var(--yellow);color:var(--on)}
 .verdict h2{font-size:clamp(24px,6vw,34px)}
 .verdict p{font-weight:800;margin-top:4px}
@@ -210,6 +255,7 @@ details.rv li.c{font-weight:900}
 </style>
 </div>
 <div id="toast" role="status" hidden></div>
+<div id="splash" hidden><div class="card"><b></b><span></span></div></div>
 <canvas id="confetti" hidden></canvas>
 
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.17.0/dist/mqtt.min.js"></script>
@@ -222,7 +268,7 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp
 const LET = 'ABCDE';
 const CASES = ['2.1','2.2','2.3','2.4','2.5'];
 const COLORS = ['#ff6b9d','#35d6ae','#ffd447','#6cc9ff','#ff9f43','#b79cff','#a3e048','#ff7a6b'];
-const PROTO = 1, MAXP = 12, REVEAL_S = 12;
+const PROTO = 1, MAXP = 60, REVEAL_S = 12;
 const SILLY = ['Sir Flossalot','Captain Cavity','Plaque Attack','Dr Drillbit','Big Molar','Lil Incisor','Biofilm Barry','Canine Kev','Gamma-2 Gary','Enamel Mel','Fluoride Fred','Wobbly Premolar','Gingi Vitus','Count Calculus','Root Canal Ron','Pulp Fiction'];
 const BOTS = ['Sir Flossalot','Captain Cavity','Plaque Attack','Dr Drillbit','Big Molar','Biofilm Barry','Canine Kev','Gamma-2 Gary','Count Calculus','Root Canal Ron'];
 const SKILL = [{n:'Dopey',p:.45,a:6,b:17},{n:'Decent',p:.68,a:4,b:13},{n:'Dangerous',p:.88,a:3,b:8}];
@@ -268,7 +314,7 @@ function everyone(){
       out.push({ self:false, key: p.by || (typeof pr.uid === 'string' && pr.uid) || p.peer, pr }); } }
   return out;
 }
-function validG(g){ return !!g && typeof g === 'object' && g.v === PROTO && typeof g.id === 'string' && typeof g.ph === 'string' && Array.isArray(g.P) && g.P.length <= 16 && Array.isArray(g.pr) && Array.isArray(g.rs) && Array.isArray(g.cs); }
+function validG(g){ return !!g && typeof g === 'object' && g.v === PROTO && typeof g.id === 'string' && typeof g.ph === 'string' && Array.isArray(g.P) && g.P.length <= 80 && Array.isArray(g.pr) && Array.isArray(g.rs) && Array.isArray(g.cs); }
 function hosts(){ return everyone().filter(e => validG(e.pr.g)).sort((a,b) => (a.pr.g.ph === 'end') - (b.pr.g.ph === 'end') || (a.pr.g.t0||0) - (b.pr.g.t0||0) || (a.key < b.key ? -1 : 1)); }
 function gameById(id){ return hosts().find(e => e.pr.g.id === id) || null; }
 function myGame(){ if (Net.local.g) return { self:true, key:myKey(), pr:Net.local }; return Net.local.j ? gameById(Net.local.j) : null; }
@@ -277,13 +323,18 @@ function joined(g){ const seen = new Set(), out = []; for (const e of everyone()
 
 /* ---------- sounds (short blips only) ---------- */
 function blip(freq, dur, type, when){ if (!soundOn) return; try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume().catch(() => {}); const t = actx.currentTime + (when||0); const o = actx.createOscillator(), g = actx.createGain(); o.type = type || 'square'; o.frequency.value = freq; g.gain.setValueAtTime(.07, t); g.gain.exponentialRampToValueAtTime(.001, t + dur); o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t + dur); } catch {} }
-const sfx = { lock(){ blip(520,.07,'square'); }, win(){ blip(620,.09,'square'); blip(880,.14,'square',.09); }, lose(){ blip(180,.25,'sawtooth'); }, meh(){ blip(330,.12,'triangle'); }, go(){ blip(440,.08,'square'); } };
+const sfx = { lock(){ blip(520,.07,'square'); }, win(){ blip(620,.09,'square'); blip(880,.14,'square',.09); }, lose(){ blip(180,.25,'sawtooth'); }, meh(){ blip(330,.12,'triangle'); }, go(){ blip(440,.08,'square'); }, tick(){ blip(900,.04,'square'); }, out(){ blip(220,.18,'sawtooth'); blip(140,.36,'sawtooth',.17); } };
 
 /* ---------- drawing helpers ---------- */
 function tooth(ci, label, cls){ const col = COLORS[int(ci,0,COLORS.length-1,0)]; const ch = esc((String(label||'?').trim()[0] || '?').toUpperCase());
   return `<svg class="tooth ${cls||''}" viewBox="0 0 48 52" aria-hidden="true"><path d="${TOOTH}" fill="${col}" stroke="var(--ink)" stroke-width="3" stroke-linejoin="round"/><text x="24" y="27" text-anchor="middle" font-family="Bagel Fat One,Arial Rounded MT Bold,sans-serif" font-size="17" fill="#231942">${ch}</text></svg>`; }
-function lives(n, max){ let s = ''; for (let i = 0; i < max; i++) s += `<i class="${i < n ? '' : 'gone'}">🦷</i>`; return `<span class="lives" aria-label="${n} of ${max} teeth left">${s}</span>`; }
+function lives(n, max, pop){ let s = ''; for (let i = 0; i < max; i++) s += `<i class="${i < n ? '' : 'gone'}${pop && i === n ? ' pop' : ''}">🦷</i>`; return `<span class="lives" aria-label="${n} of ${max} teeth left">${s}</span>`; }
 function toast(msg){ const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 4200); }
+let splashT = 0;
+function splash(kind, big, small, ms){ const el = $('splash'); if (!el) return; ms = ms || 1300; el.className = kind; el.style.setProperty('--sd', ms + 'ms'); el.querySelector('b').textContent = big; el.querySelector('span').textContent = small || ''; el.hidden = true; void el.offsetWidth; el.hidden = false; clearTimeout(splashT); splashT = setTimeout(() => { el.hidden = true; }, ms); }
+function buzz(p){ try { if (navigator.vibrate) navigator.vibrate(p); } catch {} }
+function rumble(){ const w = document.querySelector('.wrap'); if (!w) return; w.classList.remove('rumble'); void w.offsetWidth; w.classList.add('rumble'); setTimeout(() => w.classList.remove('rumble'), 520); }
+function lostNow(g, i){ return g.ph === 'rev' && g.pr.some(p => (p[0] === i || p[1] === i) && p[1] >= 0 && (p[2] === -3 || (p[2] >= 0 && p[2] !== i))); }
 function confetti(){ if (window.matchMedia && matchMedia('(prefers-reduced-motion:reduce)').matches) return; const cv = $('confetti'); const ctx = cv.getContext('2d'); if (!ctx) return; cv.hidden = false; cv.width = innerWidth; cv.height = innerHeight;
   const bits = Array.from({length:110}, () => ({ x:Math.random()*cv.width, y:-20-Math.random()*cv.height*.6, s:6+Math.random()*8, vy:2+Math.random()*4, vx:-1.5+Math.random()*3, r:Math.random()*6, c:COLORS[rnd(COLORS.length)] }));
   const t0 = performance.now(); (function step(now){ ctx.clearRect(0,0,cv.width,cv.height); for (const b of bits) { b.x += b.vx; b.y += b.vy; b.r += .12; ctx.save(); ctx.translate(b.x,b.y); ctx.rotate(b.r); ctx.fillStyle = b.c; ctx.fillRect(-b.s/2,-b.s/2,b.s,b.s*.6); ctx.restore(); } if (now - t0 < 3800) requestAnimationFrame(step); else cv.hidden = true; })(t0); }
@@ -374,13 +425,26 @@ function hostTick(){
 
 /* ---------- client phase tracking ---------- */
 function track(g){
-  const tag = [g.id, g.m, g.r, g.ph].join(':'); if (tag === C.tag) return; C.tag = tag; const rk = [g.id, g.m, g.r].join(':');
+  const tag = [g.id, g.m, g.r, g.ph].join(':'); if (tag === C.tag) return; C.tag = tag; C.phaseAt = performance.now(); const rk = [g.id, g.m, g.r].join(':');
+  const mi = g.P.findIndex(p => p.k === myKey()), me = mi >= 0 ? g.P[mi] : null, pair = me ? g.pr.find(p => p[0] === mi || p[1] === mi) : null, oi = pair ? (pair[0] === mi ? pair[1] : pair[0]) : -1;
   if (g.ph === 'lobby') { C.hist = []; C.histM = g.id + ':' + g.m; }
-  if (g.ph === 'q') { if (C.histM !== g.id + ':' + g.m || g.r === 1) { C.hist = []; C.histM = g.id + ':' + g.m; } C.ans = null; C.qStart = performance.now(); C.sawQ = rk; sfx.go(); window.scrollTo({ top:0 }); }
-  if (g.ph === 'rev') { C.revAt = performance.now(); if (C.sawQ === rk) { const mi = g.P.findIndex(p => p.k === myKey()); const r = mi >= 0 && g.rs[mi] ? g.rs[mi] : null; const c = r ? r[0] : (C.ans ? C.ans.c : -1); C.hist.push({ q:g.q, c });
-      const pair = g.pr.find(p => p[0] === mi || p[1] === mi); const q = QBY[g.q];
-      if (pair && pair[1] >= 0 && pair[2] >= 0) (pair[2] === mi ? sfx.win : sfx.lose)(); else if (pair && pair[2] === -3) sfx.lose(); else if (pair && pair[2] === -4) sfx.meh(); else if (q && c === q.answer) sfx.win(); else sfx.meh(); } }
-  if (g.ph === 'end') { if (g.P.some(p => p.l > 0)) { confetti(); sfx.win(); } else sfx.lose(); }
+  if (g.ph === 'q') { if (C.histM !== g.id + ':' + g.m || g.r === 1) { C.hist = []; C.histM = g.id + ':' + g.m; } C.ans = null; C.lastTick = 0; C.qStart = performance.now(); C.sawQ = rk; sfx.go(); window.scrollTo({ top:0 });
+    const fp = g.fin ? g.pr.find(p => p[1] >= 0) : null;
+    if (fp) splash('gold', 'FINAL 1v1', g.P[fp[0]].n + ' vs ' + g.P[fp[1]].n, 1500);
+    else if (me && me.l > 0 && pair) { if (oi >= 0) splash('round', 'ROUND ' + g.r, 'You vs ' + g.P[oi].n, 950); else splash('round', 'BYE ROUND', 'No rival. No tooth at risk.', 950); } }
+  if (g.ph === 'rev') { C.revAt = performance.now(); window.scrollTo({ top:0 }); if (C.sawQ === rk) { const r = mi >= 0 && g.rs[mi] ? g.rs[mi] : null; const c = r ? r[0] : (C.ans ? C.ans.c : -1); C.hist.push({ q:g.q, c }); const q = QBY[g.q];
+      if (me && pair) { const on = oi >= 0 ? g.P[oi].n : '';
+        if (me.l <= 0 && me.o === g.r) { splash('out', "YOU'RE OUT", 'Knocked out in round ' + g.r + '. You can keep watching.', 1900); buzz([120, 60, 240]); rumble(); sfx.out(); }
+        else if (oi < 0) { splash('meh', 'SAFE', 'Bye round. No tooth lost.', 1000); sfx.meh(); }
+        else if (pair[2] === mi) { splash('win', 'YOU WIN', on + ' loses a tooth', 1300); buzz(40); sfx.win(); }
+        else if (pair[2] === oi) { splash('lose', '−1 TOOTH', on + ' wins the duel', 1300); buzz(200); rumble(); sfx.lose(); }
+        else if (pair[2] === -3) { splash('lose', 'BOTH WRONG', 'You each lose a tooth', 1300); buzz(200); rumble(); sfx.lose(); }
+        else if (pair[2] === -4) { splash('meh', 'GO AGAIN', 'Both wrong. Nobody loses a tooth.', 1300); sfx.meh(); }
+        else { splash('meh', 'DEAD HEAT', 'Nobody loses a tooth', 1200); sfx.meh(); } }
+      else if (q && c === q.answer) sfx.win(); else sfx.meh(); } }
+  if (g.ph === 'end') { window.scrollTo({ top:0 }); const left = g.P.filter(p => p.l > 0);
+    if (left.length === 1) { confetti(); sfx.win(); if (left[0].k === myKey()) { splash('win', 'YOU WON', 'Last tooth standing', 2300); buzz([60, 40, 60, 40, 160]); } else splash('gold', 'WINNER', left[0].n, 2000); }
+    else if (left.length) { sfx.meh(); } else sfx.lose(); }
 }
 function answer(c){
   const h = myGame(); if (!h) return; const g = h.pr.g; if (g.ph !== 'q' || C.ans) return;
@@ -454,9 +518,9 @@ function statusStrip(g, mi){
   const me = mi >= 0 ? g.P[mi] : null;
   if (!me) return `<section class="status spec"><b class="badge">SPECTATING</b><span>You're watching this game. Tap answers for practice; they don't count.</span></section>`;
   if (me.l <= 0) return `<section class="status dead"><b class="badge">YOU'RE OUT</b><span>Lost your last tooth in round ${me.o}. You're spectating now. Answer along for practice; it doesn't count.</span></section>`;
-  return `<section class="status alive"><b class="badge">ALIVE</b>${lives(me.l, g.lv)}<span class="num">${me.l} of ${g.lv} teeth left</span></section>`;
+  return `<section class="status alive"><b class="badge">ALIVE</b>${lives(me.l, g.lv, lostNow(g, mi))}<span class="num">${me.l} of ${g.lv} teeth left</span></section>`;
 }
-function fighter(g, p, lab, cls, extra){ return `<div class="fighter ${cls}"><span class="lab">${lab}</span>${tooth(p.c, p.n, 'lg')}<b class="nm">${esc(p.n)}</b>${lives(p.l, g.lv)}${extra || ''}</div>`; }
+function fighter(g, p, lab, cls, extra, i){ return `<div class="fighter ${cls}"><span class="lab">${lab}</span>${tooth(p.c, p.n, 'lg')}<b class="nm">${esc(p.n)}</b>${lives(p.l, g.lv, i != null && lostNow(g, i))}${extra || ''}</div>`; }
 function matchups(g){
   const rows = g.pr.map(p => { const a = g.P[p[0]]; if (p[1] < 0) return `<li><span class="w">${esc(a.n)}</span>${lives(a.l, g.lv)}<span class="x">No rival this round</span></li>`;
     const b = g.P[p[1]]; return `<li><span class="w">${esc(a.n)}</span>${lives(a.l, g.lv)}<span class="muted">vs</span><span class="w">${esc(b.n)}</span>${lives(b.l, g.lv)}<span class="x">${locked(g, p[0]) && locked(g, p[1]) ? 'Both locked in' : locked(g, p[0]) || locked(g, p[1]) ? 'One locked in' : 'Thinking…'}</span></li>`; }).join('');
@@ -474,11 +538,11 @@ function arena(g, q, mi){
   const ai = watch ? pair[0] : mi, oi = watch ? pair[1] : (pair[0] === mi ? pair[1] : pair[0]), rev = g.ph === 'rev', A = g.P[ai];
   const res = i => { const r = g.rs[i]; return !r || r[0] < 0 ? 'No answer' : r[0] === q.answer ? '✓ Right in ' + fmtT(r[1]) : '✗ Wrong (' + LET[r[0]] + ')'; };
   const tag = i => pair[2] === -3 ? '<span class="hit">−1 🦷</span>' : pair[2] === -4 ? '<span class="even">GO AGAIN</span>' : pair[2] === i ? '<span class="ribbon">WINS</span>' : pair[2] >= 0 ? '<span class="hit">−1 🦷</span>' : '<span class="even">DRAW</span>';
-  const lostCls = i => rev && (pair[2] === -3 || (pair[2] >= 0 && pair[2] !== i)) ? ' lost' : '';
+  const lostCls = i => !rev ? '' : pair[2] === -3 || (pair[2] >= 0 && pair[2] !== i) ? ' lost' : pair[2] === i ? ' won' : '';
   const think = i => `<span class="st">${locked(g, i) ? 'Locked in' : 'Thinking…'}</span>`;
-  if (oi < 0) return `<section class="arena">${fighter(g, A, 'YOU', 'you', rev ? `<span class="st">${res(ai)}</span>` : '')}<div class="fighter none"><span class="lab">NO RIVAL</span><b class="nm">Bye round</b><span class="st">Odd one out. No tooth at risk this round.</span></div></section>`;
+  if (oi < 0) return `<section class="arena${rev ? '' : ' enter'}">${fighter(g, A, 'YOU', 'you', rev ? `<span class="st">${res(ai)}</span>` : '')}<div class="fighter none"><span class="lab">NO RIVAL</span><b class="nm">Bye round</b><span class="st">Odd one out. No tooth at risk this round.</span></div></section>`;
   const O = g.P[oi];
-  return `<section class="arena${g.fin ? ' fin' : ''}">${fighter(g, A, watch ? 'FINALIST' : 'YOU', 'you' + lostCls(ai), rev ? `<span class="st">${res(ai)}</span>${tag(ai)}` : watch ? think(ai) : `<span class="st">${C.ans ? 'Locked in' : 'Your move'}</span>`)}<div class="vs"${rev ? ' style="animation:none"' : ''}>VS</div>${fighter(g, O, watch ? 'FINALIST' : 'YOUR RIVAL', 'foe' + lostCls(oi), rev ? `<span class="st">${res(oi)}</span>${tag(oi)}` : think(oi))}</section>`;
+  return `<section class="arena${g.fin ? ' fin' : ''}${rev ? '' : ' enter'}">${fighter(g, A, watch ? 'FINALIST' : 'YOU', 'you' + lostCls(ai), rev ? `<span class="st">${res(ai)}</span>${tag(ai)}` : watch ? think(ai) : `<span class="st">${C.ans ? 'Locked in' : 'Your move'}</span>`, ai)}<div class="vs"${rev ? ' style="animation:none"' : ''}>VS</div>${fighter(g, O, watch ? 'FINALIST' : 'YOUR RIVAL', 'foe' + lostCls(oi), rev ? `<span class="st">${res(oi)}</span>${tag(oi)}` : think(oi), oi)}</section>`;
 }
 function qCard(g, q, reveal, myC){
   const img = q.image && /^[a-z0-9_]+$/.test(q.image) ? `<figure><img src="img/${q.image}.jpg" alt="Labelled image for this question"></figure>` : '';
@@ -486,7 +550,7 @@ function qCard(g, q, reveal, myC){
     if (reveal) { if (i === q.answer) { cls = 'right'; tag = myC === i ? 'Correct · yours' : 'Correct'; } else if (i === myC) { cls = 'wrong'; tag = 'Yours'; } else cls = 'dim'; }
     else if (C.ans) cls = C.ans.c === i ? 'sel' : 'dim';
     return `<button class="opt ${cls}" type="button" data-opt="${i}" ${reveal || C.ans ? 'disabled' : ''}><span class="k">${LET[i]}</span><span>${esc(t)}</span>${tag ? `<span class="tagr">${tag}</span>` : ''}</button>`; }).join('');
-  return `<section class="sticker q"><div class="meta" style="margin-bottom:10px"><span class="pill">Round ${g.r}</span><span class="pill">Case ${esc(q.case)}</span></div>
+  return `<section class="sticker q${reveal ? '' : ' ask'}"><div class="meta" style="margin-bottom:10px"><span class="pill">Round ${g.r}</span><span class="pill">Case ${esc(q.case)}</span></div>
     <h2>${esc(q.stem)}</h2>${img}<div class="opts">${opts}</div>
     ${reveal ? `<div class="why"><b>Why ${LET[q.answer]}:</b> ${esc(q.explain)}</div>` : ''}
   </section>`;
@@ -499,7 +563,7 @@ function vQ(h){
   return `${statusStrip(g, mi)}
   ${finalBanner(g)}
   ${arena(g, q, mi)}
-  <div class="timer"><div class="track" id="ttrack"><i id="tbar"></i></div><b class="num" id="tnum">${g.dur}</b></div>
+  <div class="timer" id="timerbox"><div class="track" id="ttrack"><i id="tbar"></i></div><b class="num" id="tnum">${g.dur}</b></div>
   ${qCard(g, q, false)}
   <div class="meta">${out ? '<span class="pill ghost">Spectating</span>' : ''}<span class="pill">${aliveN} still standing</span><span class="muted small">${status}</span>${h.self ? '<button class="btn sm" type="button" data-act="end" style="margin-left:auto">End game</button>' : ''}</div>`;
 }
@@ -544,8 +608,8 @@ function vEnd(h){
   const myPlace = R.findIndex(x => x.p.k === mk), ord = n => n + (n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th');
   const aliveN = g.P.filter(p => p.l > 0).length;
   const mine = myPlace < 0 ? '' : R[myPlace].p.l > 0 && aliveN > 1 ? `<section class="status alive"><b class="badge">${ord(myPlace + 1).toUpperCase()} PLACE</b><span>Still standing with ${R[myPlace].p.l} of ${g.lv} teeth when the host ended the game.</span></section>` : R[myPlace].p.l > 0 ? `<section class="status alive"><b class="badge">YOU WON</b><span>Last one standing out of ${R.length}.</span></section>` : `<section class="status dead"><b class="badge">${ord(myPlace + 1).toUpperCase()} PLACE</b><span>Out of ${R.length}. You lost your last tooth in round ${R[myPlace].p.o}.</span></section>`;
-  return `${mine}<section class="sticker champ"><h2>${win ? (aliveN > 1 ? 'Game called early' : 'Last tooth standing') : 'Nobody wins, go revise'}</h2>${win ? tooth(win.c, win.n) + `<div class="who">${esc(win.n)}</div>` : ''}<p style="margin-top:${win ? 6 : 14}px;font-weight:800">${win && aliveN > 1 ? 'In the lead with ' + win.l + (win.l === 1 ? ' tooth' : ' teeth') + ' after ' + g.r + ' rounds.' : win && win.k === mk ? 'That is you. Frame it.' : win ? 'Survived ' + g.r + ' rounds with ' + win.l + (win.l === 1 ? ' tooth' : ' teeth') + ' left.' : 'Everyone left lost their last tooth in round ' + g.r + '.'}</p></section>
-  <section class="sticker"><div class="sechead"><h2>The podium</h2><span class="pill num">${g.r} rounds</span></div><div class="tbl"><table><thead><tr><th class="n">#</th><th>Player</th><th class="n">Right</th><th class="n">Avg speed</th><th class="n">Duels won</th><th class="n">Left / out</th></tr></thead><tbody>${rows}</tbody></table></div></section>
+  return `${mine}<section class="sticker champ"><h2>${win ? (aliveN > 1 ? 'Game called early' : 'Last tooth standing') : 'Nobody wins, go revise'}</h2>${win ? (aliveN === 1 ? '<div class="crown" aria-hidden="true">👑</div>' : '') + tooth(win.c, win.n) + `<div class="who">${esc(win.n)}</div>` : ''}<p style="margin-top:${win ? 6 : 14}px;font-weight:800">${win && aliveN > 1 ? 'In the lead with ' + win.l + (win.l === 1 ? ' tooth' : ' teeth') + ' after ' + g.r + ' rounds.' : win && win.k === mk ? 'That is you. Frame it.' : win ? 'Survived ' + g.r + ' rounds with ' + win.l + (win.l === 1 ? ' tooth' : ' teeth') + ' left.' : 'Everyone left lost their last tooth in round ' + g.r + '.'}</p></section>
+  <section class="sticker"><div class="sechead"><h2>The podium</h2><span class="pill num">${g.r} round${g.r === 1 ? '' : 's'}</span></div><div class="tbl"><table><thead><tr><th class="n">#</th><th>Player</th><th class="n">Right</th><th class="n">Avg speed</th><th class="n">Duels won</th><th class="n">Left / out</th></tr></thead><tbody>${rows}</tbody></table></div></section>
   <section class="sticker"><div class="sechead"><h2>Your review</h2><span class="pill num">${right} / ${C.hist.length} right</span></div>${review || '<p class="muted">You joined after the last question, so there is nothing to review.</p>'}</section>
   <div class="actions">${h.self ? '<button class="btn go big" type="button" data-act="rematch">Rematch</button>' : '<span class="muted small">The host can call a rematch. Stay put and you are in.</span>'}<button class="btn" type="button" data-act="leave">Leave</button></div>`;
 }
@@ -564,6 +628,7 @@ function render(){
   const h = myGame(); let html;
   if (!h) html = (Net.local.j ? `<section class="sticker"><h2 style="font-size:26px">Lost the host for a second</h2><p class="muted" style="margin:8px 0 14px">Hang on. If they come back the game carries on from where it was.</p><button class="btn" type="button" data-act="leave">Leave</button></section>` : vHome());
   else { const g = h.pr.g; track(g); html = g.ph === 'lobby' ? vLobby(h) : g.ph === 'q' ? vQ(h) : g.ph === 'rev' ? vRev(h) : vEnd(h); }
+  html = `<div class="phase${h && performance.now() - (C.phaseAt || 0) < 1200 ? ' fresh' : ''}">${html}</div>`;
   const pill = room && !roomDead ? (connected ? ['on','Live'] : ['','Connecting']) : netReady ? ['off','Solo'] : ['','Connecting'];
   $('netdot').className = 'dot ' + pill[0]; $('nettext').textContent = pill[1];
   if (html === lastHTML) return; lastHTML = html;
@@ -578,7 +643,8 @@ function schedule(){ if (pending) return; pending = true; const run = () => { if
 function tick(){
   const h = myGame(); if (!h) return; const g = h.pr.g;
   if (g.ph === 'q') { const el = performance.now() - C.qStart, left = Math.max(0, g.dur * 1000 - el); const bar = $('tbar'), num = $('tnum'), tr = $('ttrack');
-    if (bar) bar.style.width = (left / (g.dur * 10)) + '%'; if (num) num.textContent = Math.ceil(left / 1000); if (tr) tr.classList.toggle('low', left <= 5000);
+    if (bar) bar.style.width = (left / (g.dur * 10)) + '%'; if (num) num.textContent = Math.ceil(left / 1000); if (tr) tr.classList.toggle('low', left <= 5000); const tb = $('timerbox'); if (tb) tb.classList.toggle('low', left <= 5000 && left > 0 && !C.ans);
+    const secs = Math.ceil(left / 1000); if (!C.ans && secs >= 1 && secs <= 3 && C.lastTick !== secs) { C.lastTick = secs; sfx.tick(); }
     if (!C.ans && left <= 0) answer(-1); }
   else if (g.ph === 'rev' && !g.hd) { const rc = $('revcount'); if (rc) { const s = Math.max(0, Math.ceil(g.rv - (performance.now() - C.revAt) / 1000)); const last = g.P.filter(p => p.l > 0).length <= 1; rc.textContent = s > 0 ? (last ? 'Podium in ' : 'Next round in ') + s : 'Any second now…'; } }
 }
@@ -626,7 +692,7 @@ async function loadQs(){
   lastHTML = ''; tryRestore(); schedule(); }
 /* ---------- live transport: every player keeps one small "presence" message on a public MQTT relay ---------- */
 const ROOM = '7cfa1913058aa34b', HOST_HASH = '31e63a38709b28eb4dbbcdb79665284b70d59b22db795e703b30c97eac680e60';
-const BROKERS = window.IDSBR_BROKERS || ['wss://broker.emqx.io:8084/mqtt', 'wss://test.mosquitto.org:8081/'];
+const BROKERS = window.IDSBR_BROKERS || ['wss://broker.emqx.io:8084/mqtt', 'wss://test.mosquitto.org:8081/', { url:'wss://public.cloud.shiftr.io', username:'public', password:'public' }];   // three independent public relays; the third is on the standard web port for strict wifi
 function makeRoom(){
   const tab = Math.random().toString(36).slice(2, 10), me = CID + '.' + tab, base = 'idsbr/v1/' + ROOM + '/p/', hi = 'idsbr/v1/' + ROOM + '/hi', RETAIN = !window.IDSBR_NORETAIN;
   let mine = {}, sq = 0, snap = Object.freeze([]); const subs = new Set(), csubs = new Set(), others = new Map(), clients = [];
@@ -651,8 +717,8 @@ function makeRoom(){
     if (o && m.s === o.sq) { o.seen = now; o.bye = 0; return; }               // heartbeat
     others.set(id, { sq:m.s, pr:Object.freeze(m.p), seen:now, bye:0 }); rebuild();
   }
-  BROKERS.forEach((url, i) => { let c = null;
-    try { c = window.mqtt.connect(url, { clientId:'idsbr_' + tab + '_' + i, clean:true, keepalive:20, reconnectPeriod:2500, connectTimeout:9000, resubscribe:true, will:{ topic:base + me, payload:'', qos:1, retain:true } }); } catch (e) { console.error(e); return; }
+  BROKERS.forEach((b, i) => { let c = null; const url = typeof b === 'string' ? b : b.url, auth = typeof b === 'string' ? {} : { username:b.username, password:b.password };
+    try { c = window.mqtt.connect(url, Object.assign({ clientId:'idsbr_' + tab + '_' + i, clean:true, keepalive:20, reconnectPeriod:2500, connectTimeout:9000, resubscribe:true, will:{ topic:base + me, payload:'', qos:1, retain:true } }, auth)); } catch (e) { console.error(e); return; }
     clients.push(c);
     c.on('connect', () => { try { c.subscribe([base + '+', hi], { qos:1 }, () => { try { c.publish(hi, me, { qos:0, retain:false }); } catch {} }); } catch {} pub(c); conn(); });
     c.on('close', conn); c.on('offline', conn); c.on('error', () => {}); c.on('message', onMsg); });
